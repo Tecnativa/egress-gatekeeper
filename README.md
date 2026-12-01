@@ -38,19 +38,20 @@ setup netowrk rules for itself and the main container.
 -   Only hosts listed in `ALLOWED_HOSTS` (resolved to IPs, refreshed every
     `REFRESH_INTERVAL` seconds) are reachable outside the stack.
 -   Local Docker networks, loopback, and private IP ranges are always reachable.
--   Internal Docker service names keep resolving via Docker's embedded DNS.
+-   Internal service names keep resolving via the container runtime's DNS.
 -   Blocked outbound connections fail fast with `ECONNREFUSED` (curl exit code 7).
 
 ### DNS behavior
 
 DNS resolution and outbound permission are **separate concerns** on purpose:
 
--   Application containers keep using Docker's embedded DNS (`127.0.0.11`), which is
-    left untouched, so internal service names resolve normally and any public name
-    _resolves_ — the gatekeeper simply refuses the connection afterwards.
--   The gatekeeper itself runs dnsmasq on `127.0.0.1` exclusively for
-    `sync-allowlist.py` (via `NAMESERVERS`), forwarding to `UPSTREAM_NAMESERVERS`. This
-    keeps the allowlist IPs consistent and independent of Docker's resolver state.
+-   Application containers keep using the DNS configuration supplied by their container
+    runtime in `/etc/resolv.conf`, which is left untouched. Internal service names
+    resolve normally and any public name _resolves_ — the gatekeeper simply refuses the
+    connection afterwards.
+-   `sync-allowlist.py` uses that same runtime-provided resolver configuration. Docker's
+    embedded DNS (`127.0.0.11`) is therefore used on Docker, while other runtimes can
+    supply their own resolver without requiring an image change.
 
 ## Required capability
 
@@ -65,14 +66,13 @@ cap_add:
 
 ## Environment variables
 
-| Variable               | Default           | Description                                                    |
-| ---------------------- | ----------------- | -------------------------------------------------------------- |
-| `ALLOWED_HOSTS`        | _(required)_      | Space-separated hostnames or IPs allowed for outbound traffic. |
-| `REFRESH_INTERVAL`     | `60`              | Seconds between allowlist DNS refreshes.                       |
-| `UPSTREAM_NAMESERVERS` | `1.1.1.1 8.8.8.8` | Upstream resolvers used by the local dnsmasq forwarder.        |
-| `ENABLE_IPV4`          | `1`               | Resolve and allow A records.                                   |
-| `ENABLE_IPV6`          | `0`               | Also resolve and allow AAAA records.                           |
-| `LOG_LEVEL`            | `INFO`            | Log level for `sync-allowlist.py`.                             |
+| Variable           | Default      | Description                                                    |
+| ------------------ | ------------ | -------------------------------------------------------------- |
+| `ALLOWED_HOSTS`    | _(required)_ | Space-separated hostnames or IPs allowed for outbound traffic. |
+| `REFRESH_INTERVAL` | `60`         | Seconds between allowlist DNS refreshes.                       |
+| `ENABLE_IPV4`      | `1`          | Resolve and allow A records.                                   |
+| `ENABLE_IPV6`      | `0`          | Also resolve and allow AAAA records.                           |
+| `LOG_LEVEL`        | `INFO`       | Log level for `sync-allowlist.py`.                             |
 
 ## Recommended Compose layout
 

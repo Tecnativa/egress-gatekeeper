@@ -33,8 +33,8 @@ enable_ipv6 = env_flag("ENABLE_IPV6", False)
 oneshot = env_flag("ONESHOT", False)
 
 
+# Respect the runtime-provided dns resolver configuration.
 resolver = Resolver()
-resolver.nameservers = ["127.0.0.11"]
 allowed_hosts = set()
 allowed_ipv4 = set()
 allowed_ipv6 = set()
