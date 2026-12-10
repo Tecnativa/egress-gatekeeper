@@ -1,0 +1,7 @@
+name: Pre commit check
+
+on: [push, pull_request]
+
+jobs:
+  pre-commit:
+    uses: tecnativa/image-template/.github/workflows/pre-commit.yml@main

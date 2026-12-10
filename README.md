@@ -1,4 +1,4 @@
-[![Last image-template](https://img.shields.io/badge/last%20template%20update-v1.1-informational)](https://github.com/Tecnativa/image-template/tree/v1.1)
+[![Last image-template](https://img.shields.io/badge/last%20template%20update-v1.2.1-informational)](https://github.com/Tecnativa/image-template/tree/v1.2.1)
 [![GitHub Container Registry](https://img.shields.io/badge/GitHub%20Container%20Registry-latest-%2324292e)](https://github.com/orgs/Tecnativa/packages/container/package/egress-gatekeeper)
 
 # Docker Egress Gatekeeper
@@ -10,10 +10,10 @@ while preserving internal Docker service resolution.
 
 It is intended for stacks where:
 
--   the main application should not have unrestricted outbound internet access
--   only specific external domains or IPs should be reachable
--   internal Docker service names must continue to resolve normally
--   you don't want to modify the base image to manually handle ip rules
+- the main application should not have unrestricted outbound internet access
+- only specific external domains or IPs should be reachable
+- internal Docker service names must continue to resolve normally
+- you don't want to modify the base image to manually handle ip rules
 
 ---
 
@@ -35,23 +35,23 @@ A sidecar container and the main container share a single network namespace. The
 sidecar can use a [nftables](https://netfilter.org/projects/nftables/) `output` chain to
 setup netowrk rules for itself and the main container.
 
--   Only hosts listed in `ALLOWED_HOSTS` (resolved to IPs, refreshed every
-    `REFRESH_INTERVAL` seconds) are reachable outside the stack.
--   Local Docker networks, loopback, and private IP ranges are always reachable.
--   Internal service names keep resolving via the container runtime's DNS.
--   Blocked outbound connections fail fast with `ECONNREFUSED` (curl exit code 7).
+- Only hosts listed in `ALLOWED_HOSTS` (resolved to IPs, refreshed every
+  `REFRESH_INTERVAL` seconds) are reachable outside the stack.
+- Local Docker networks, loopback, and private IP ranges are always reachable.
+- Internal service names keep resolving via the container runtime's DNS.
+- Blocked outbound connections fail fast with `ECONNREFUSED` (curl exit code 7).
 
 ### DNS behavior
 
 DNS resolution and outbound permission are **separate concerns** on purpose:
 
--   Application containers keep using the DNS configuration supplied by their container
-    runtime in `/etc/resolv.conf`, which is left untouched. Internal service names
-    resolve normally and any public name _resolves_ — the gatekeeper simply refuses the
-    connection afterwards.
--   `sync-allowlist.py` uses that same runtime-provided resolver configuration. Docker's
-    embedded DNS (`127.0.0.11`) is therefore used on Docker, while other runtimes can
-    supply their own resolver without requiring an image change.
+- Application containers keep using the DNS configuration supplied by their container
+  runtime in `/etc/resolv.conf`, which is left untouched. Internal service names resolve
+  normally and any public name _resolves_ — the gatekeeper simply refuses the connection
+  afterwards.
+- `sync-allowlist.py` uses that same runtime-provided resolver configuration. Docker's
+  embedded DNS (`127.0.0.11`) is therefore used on Docker, while other runtimes can
+  supply their own resolver without requiring an image change.
 
 ## Required capability
 
@@ -113,12 +113,12 @@ ALLOWED_HOSTS: "api.partner.invalid files.vendor.invalid"
 
 Expected behavior:
 
--   `getent hosts api.partner.invalid` → may resolve
--   `curl https://api.partner.invalid` → allowed
--   `getent hosts random-site.example.invalid` → may resolve
--   `curl https://random-site.example.invalid` → blocked by gateway
--   `getent hosts main-db` → resolves locally
--   `getent hosts smtprelay` → resolves locally
+- `getent hosts api.partner.invalid` → may resolve
+- `curl https://api.partner.invalid` → allowed
+- `getent hosts random-site.example.invalid` → may resolve
+- `curl https://random-site.example.invalid` → blocked by gateway
+- `getent hosts main-db` → resolves locally
+- `getent hosts smtprelay` → resolves locally
 
 This is expected: **DNS resolution and outbound permission are intentionally separate
 concerns**.
@@ -127,12 +127,12 @@ concerns**.
 
 ## Notes
 
--   Wildcard domains are not supported; every hostname in `ALLOWED_HOSTS` is resolved
-    individually. On each refresh cycle the sets are flushed and re-populated from fresh
-    DNS answers.
--   Because filtering happens per-IP, hosts behind CDNs with frequently rotating
-    addresses are handled by the periodic refresh, but there is an inherent race between
-    the IP a client resolves and the IPs currently in the set.
+- Wildcard domains are not supported; every hostname in `ALLOWED_HOSTS` is resolved
+  individually. On each refresh cycle the sets are flushed and re-populated from fresh
+  DNS answers.
+- Because filtering happens per-IP, hosts behind CDNs with frequently rotating addresses
+  are handled by the periodic refresh, but there is an inherent race between the IP a
+  client resolves and the IPs currently in the set.
 
 ## Development
 
