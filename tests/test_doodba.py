@@ -26,7 +26,7 @@ class DoodbaCommon(ComposeCommon):
     def test_allowed_hosts_compose_restart(
         self, started_project: DockerClient, url, allow
     ):
-        started_project.compose.restart("odoo")
+        started_project.compose.restart("odoo", timeout=1)
         if not allow:
             with pytest.raises(DockerException) as exc:
                 started_project.compose.execute(self._service, self.curl_cmd(url))

@@ -91,11 +91,12 @@ class ComposeCommon:
         yield DockerClient(
             compose_files=str(project / cls._compose),
             compose_env_file=str(project / ".env"),
+            compose_project_name=f"gatekeeper-{cls.__name__.lower()}",
         )
 
     @classmethod
     def pre_start(cls, docker_client: DockerClient, project):
-        docker_client.compose.down(remove_orphans=True, volumes=True)
+        docker_client.compose.down(remove_orphans=True, volumes=True, timeout=1)
         docker_client.compose.pull(quiet=True, ignore_pull_failures=True)
         docker_client.compose.build(quiet=True, pull=True)
 
@@ -105,7 +106,7 @@ class ComposeCommon:
         cls.pre_start(docker_client, project)
         docker_client.compose.up(detach=True, wait=True)
         yield docker_client
-        docker_client.compose.down(remove_orphans=True, volumes=True)
+        docker_client.compose.down(remove_orphans=True, volumes=True, timeout=1)
 
     @pytest.mark.parametrize("url,allow", param_array)
     def test_allowed_hosts_compose_exec(
