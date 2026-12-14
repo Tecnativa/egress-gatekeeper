@@ -34,7 +34,7 @@ addopts = [
     "-n",
     "auto",
     "--dist",
-    "loadfile",
+    "loadscope",
     "--junit-xml=test-report.xml",
 ]
 testpaths = ["tests"]

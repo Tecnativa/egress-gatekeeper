@@ -1,6 +1,6 @@
 services:
   odoo:
-    image: tecnativa/egress-doodba-odoo-test:${ODOO_VERSION-18.0}
+    image: tecnativa/egress-doodba-odoo-test:${ODOO_VERSION-18.0}-${COMPOSE_PROJECT_NAME}
     pull_policy: "never"
     build:
       context: ./odoo
