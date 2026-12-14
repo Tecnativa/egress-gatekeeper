@@ -2,9 +2,11 @@
 import ipaddress
 import logging
 import os
+import re
 import subprocess
 import time
 
+from dns.inet import is_address
 from dns.resolver import NXDOMAIN, LifetimeTimeout, NoAnswer, NoNameservers, Resolver
 
 logging.basicConfig(
@@ -13,7 +15,9 @@ logging.basicConfig(
 )
 
 logger = logging.getLogger("gateway")
-INTERVAL = int(os.getenv("REFRESH_INTERVAL", "60"))
+REFRESH_INTERVAL = int(os.getenv("REFRESH_INTERVAL", "60"))
+FAILURE_INTERVAL = min(REFRESH_INTERVAL, int(os.getenv("FAILURE_INTERVAL", "5")))
+RETRY_INTERVAL = min(REFRESH_INTERVAL, int(os.getenv("RETRY_INTERVAL_ANY", "15")))
 raw_hosts = [
     host
     for key, value in os.environ.items()
@@ -48,7 +52,19 @@ for host in raw_hosts:
     except ValueError:
         allowed_hosts.add(host)
 
+# Allow DNS queries to every IP address found in resolv.conf.
+with open("/etc/resolv.conf") as fd:
+    words = re.split(r"[\s\[\]()]+", fd.read())
+for ip in sorted(set(filter(is_address, words))):
+    logger.info(f"Allowing DNS queries to {ip}")
+    dns_set = "dns6" if ":" in ip else "dns4"
+    subprocess.run(
+        ["nft", "add", "element", "inet", "gateway", dns_set, "{", ip, "}"],
+        check=True,
+    )
+
 while True:
+    failed = 0
     ipv4 = set(allowed_ipv4)
     ipv6 = set(allowed_ipv6)
     for host in allowed_hosts:
@@ -57,6 +73,7 @@ while True:
             answer6 = resolver.resolve(host, "AAAA") if enable_ipv6 else []
         except (NXDOMAIN, NoAnswer, LifetimeTimeout, NoNameservers) as e:
             logger.warning(f"Could not resolve {host}: {e}")
+            failed += 1
             continue
         for ip in answer4:
             ipv4.add(str(ip))
@@ -85,4 +102,9 @@ while True:
         )
     if oneshot:
         raise SystemExit(0)
-    time.sleep(INTERVAL)
+    delay = REFRESH_INTERVAL
+    if failed:
+        all_failed = failed == len(allowed_hosts)
+        delay = FAILURE_INTERVAL if all_failed else RETRY_INTERVAL
+        logger.info(f"{failed}/{len(allowed_hosts)} lookups failed, retry in {delay}s")
+    time.sleep(delay)
