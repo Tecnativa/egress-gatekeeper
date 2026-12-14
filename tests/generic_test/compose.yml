@@ -23,6 +23,9 @@ services:
     environment:
       ALLOWED_HOSTS: ${GATEKEEPER_TEST_ALLOWED_HOSTS}
       REFRESH_INTERVAL: 300
+    # Public upstream DNS, which must be allowed at runtime
+    dns:
+      - 9.9.9.9
     networks:
       default:
       public:

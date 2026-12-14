@@ -24,25 +24,15 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 
 FROM base AS target
 
-ENV NAMESERVERS="127.0.0.1" \
-    UPSTREAM_NAMESERVERS="1.1.1.1 8.8.8.8" \
-    PORT="*" \
-    LISTEN_PORT="15000" \
-    RESOLVE_INTERVAL="60" \
-    PRE_RESOLVE="0" \
-    MODE="tcp" \
-    VERBOSE="0" \
-    MAX_CONNECTIONS="100" \
-    UDP_ANSWERS="1" \
-    HTTP_HEALTHCHECK="0" \
-    HTTP_HEALTHCHECK_URL="http://\$TARGET/" \
-    SMTP_HEALTHCHECK="0" \
-    SMTP_HEALTHCHECK_URL="smtp://\$TARGET/" \
-    SMTP_HEALTHCHECK_COMMAND="HELP" \
-    DNS_UPSTREAMS="1.1.1.1 8.8.8.8" \
-    PATH="/opt/venv/bin:$PATH" \
+ENV PATH="/opt/venv/bin:$PATH" \
+    ALLOWED_HOSTS="" \
+    REFRESH_INTERVAL="60" \
+    FAILURE_INTERVAL="5" \
+    RETRY_INTERVAL_ANY="15" \
     ENABLE_IPV4="1" \
-    ENABLE_IPV6="0"
+    ENABLE_IPV6="0" \
+    ONESHOT="0" \
+    LOG_LEVEL="INFO"
 
 COPY --from=builder /opt/venv /opt/venv
 COPY src/ /

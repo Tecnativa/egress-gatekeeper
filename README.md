@@ -10,10 +10,10 @@ while preserving internal Docker service resolution.
 
 It is intended for stacks where:
 
--   the main application should not have unrestricted outbound internet access
--   only specific external domains or IPs should be reachable
--   internal Docker service names must continue to resolve normally
--   you don't want to modify the base image to manually handle ip rules
+- the main application should not have unrestricted outbound internet access
+- only specific external domains or IPs should be reachable
+- internal Docker service names must continue to resolve normally
+- you don't want to modify the base image to manually handle ip rules
 
 ---
 
@@ -33,25 +33,25 @@ container for every host that we wanted to allow access to.
 
 A sidecar container and the main container share a single network namespace. Then the
 sidecar can use a [nftables](https://netfilter.org/projects/nftables/) `output` chain to
-setup netowrk rules for itself and the main container.
+setup network rules for itself and the main container.
 
--   Only hosts listed in `ALLOWED_HOSTS` (resolved to IPs, refreshed every
-    `REFRESH_INTERVAL` seconds) are reachable outside the stack.
--   Local Docker networks, loopback, and private IP ranges are always reachable.
--   Internal service names keep resolving via the container runtime's DNS.
--   Blocked outbound connections fail fast with `ECONNREFUSED` (curl exit code 7).
+- Only hosts listed in `ALLOWED_HOSTS` (resolved to IPs, refreshed every
+  `REFRESH_INTERVAL` seconds) are reachable outside the stack.
+- Local Docker networks, loopback, and private IP ranges are always reachable.
+- Internal service names keep resolving via the container runtime's DNS.
+- Blocked outbound connections fail fast with `ECONNREFUSED` (curl exit code 7).
 
 ### DNS behavior
 
 DNS resolution and outbound permission are **separate concerns** on purpose:
 
--   Application containers keep using the DNS configuration supplied by their container
-    runtime in `/etc/resolv.conf`, which is left untouched. Internal service names
-    resolve normally and any public name _resolves_ — the gatekeeper simply refuses the
-    connection afterwards.
--   `sync-allowlist.py` uses that same runtime-provided resolver configuration. Docker's
-    embedded DNS (`127.0.0.11`) is therefore used on Docker, while other runtimes can
-    supply their own resolver without requiring an image change.
+- Application containers keep using the DNS configuration supplied by their container
+  runtime in `/etc/resolv.conf`, which is left untouched. Internal service names resolve
+  normally and any public name _resolves_ — the gatekeeper simply refuses the connection
+  afterwards.
+- `sync-allowlist.py` uses that same runtime-provided resolver configuration. Docker's
+  embedded DNS (`127.0.0.11`) is therefore used on Docker, while other runtimes can
+  supply their own resolver without requiring an image change.
 
 ## Required capability
 
@@ -66,25 +66,30 @@ cap_add:
 
 ## Environment variables
 
-| Variable           | Default      | Description                                                    |
-| ------------------ | ------------ | -------------------------------------------------------------- |
-| `ALLOWED_HOSTS`    | _(required)_ | Space-separated hostnames or IPs allowed for outbound traffic. |
-| `REFRESH_INTERVAL` | `60`         | Seconds between allowlist DNS refreshes.                       |
-| `ENABLE_IPV4`      | `1`          | Resolve and allow A records.                                   |
-| `ENABLE_IPV6`      | `0`          | Also resolve and allow AAAA records.                           |
-| `LOG_LEVEL`        | `INFO`       | Log level for `sync-allowlist.py`.                             |
+| Variable             | Default      | Description                                                    |
+| -------------------- | ------------ | -------------------------------------------------------------- |
+| `ALLOWED_HOSTS`      | _(required)_ | Space-separated hostnames or IPs allowed for outbound traffic. |
+| `REFRESH_INTERVAL`   | `60`         | Seconds between allowlist DNS refreshes.                       |
+| `FAILURE_INTERVAL`   | `5`          | Seconds before retrying when all lookups fail.                 |
+| `RETRY_INTERVAL_ANY` | `15`         | Seconds before retrying when only some lookups fail.           |
+| `ENABLE_IPV4`        | `1`          | Resolve and allow A records.                                   |
+| `ENABLE_IPV6`        | `0`          | Also resolve and allow AAAA records.                           |
+| `ONESHOT`            | `0`          | Sync the allowlist once and exit (for debugging).              |
+| `LOG_LEVEL`          | `INFO`       | Log level for `sync-allowlist.py`.                             |
+
+`FAILURE_INTERVAL` and `RETRY_INTERVAL_ANY` are capped at `REFRESH_INTERVAL`.
 
 ## Recommended Compose layout
 
 Take a look at the compose project used in tests:
-[tests/compose.yaml](tests/compose.yaml)
+[tests/generic_test/compose.yml](tests/generic_test/compose.yml)
 
 Minimal example:
 
 ```yaml
 services:
     gateway:
-        image: ghcr.io/tecnativa/whitelist-gateway:latest
+        image: ghcr.io/tecnativa/egress-gatekeeper:latest
         cap_add:
             - NET_ADMIN
         environment:
@@ -113,12 +118,12 @@ ALLOWED_HOSTS: "api.partner.invalid files.vendor.invalid"
 
 Expected behavior:
 
--   `getent hosts api.partner.invalid` → may resolve
--   `curl https://api.partner.invalid` → allowed
--   `getent hosts random-site.example.invalid` → may resolve
--   `curl https://random-site.example.invalid` → blocked by gateway
--   `getent hosts main-db` → resolves locally
--   `getent hosts smtprelay` → resolves locally
+- `getent hosts api.partner.invalid` → may resolve
+- `curl https://api.partner.invalid` → allowed
+- `getent hosts random-site.example.invalid` → may resolve
+- `curl https://random-site.example.invalid` → blocked by gateway
+- `getent hosts main-db` → resolves locally
+- `getent hosts smtprelay` → resolves locally
 
 This is expected: **DNS resolution and outbound permission are intentionally separate
 concerns**.
@@ -127,12 +132,12 @@ concerns**.
 
 ## Notes
 
--   Wildcard domains are not supported; every hostname in `ALLOWED_HOSTS` is resolved
-    individually. On each refresh cycle the sets are flushed and re-populated from fresh
-    DNS answers.
--   Because filtering happens per-IP, hosts behind CDNs with frequently rotating
-    addresses are handled by the periodic refresh, but there is an inherent race between
-    the IP a client resolves and the IPs currently in the set.
+- Wildcard domains are not supported; every hostname in `ALLOWED_HOSTS` is resolved
+  individually. On each refresh cycle the sets are flushed and re-populated from fresh
+  DNS answers.
+- Because filtering happens per-IP, hosts behind CDNs with frequently rotating addresses
+  are handled by the periodic refresh, but there is an inherent race between the IP a
+  client resolves and the IPs currently in the set.
 
 ## Development
 
