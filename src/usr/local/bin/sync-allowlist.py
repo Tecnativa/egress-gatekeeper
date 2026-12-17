@@ -14,10 +14,24 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s",
 )
 
+
+def env_flag(key: str, default: bool = False) -> bool:
+    raw = os.getenv(key, "").strip().lower()
+    return default if not raw else raw in {"true", "1", "yes", "on", "enabled"}
+
+
+def env_int(key: str, default: int = 0) -> int:
+    return int(os.getenv(key) or default)
+
+
 logger = logging.getLogger("gateway")
-REFRESH_INTERVAL = int(os.getenv("REFRESH_INTERVAL", "60"))
-FAILURE_INTERVAL = min(REFRESH_INTERVAL, int(os.getenv("FAILURE_INTERVAL", "5")))
-RETRY_INTERVAL = min(REFRESH_INTERVAL, int(os.getenv("RETRY_INTERVAL_ANY", "15")))
+REFRESH_INTERVAL = env_int("REFRESH_INTERVAL", 60)
+FAILURE_INTERVAL = min(REFRESH_INTERVAL, env_int("FAILURE_INTERVAL", 5))
+RETRY_INTERVAL = min(REFRESH_INTERVAL, env_int("RETRY_INTERVAL_ANY", 15))
+IP_TTL = max(REFRESH_INTERVAL, env_int("IP_TTL", 900))
+enable_ipv4 = env_flag("ENABLE_IPV4", True)
+enable_ipv6 = env_flag("ENABLE_IPV6", False)
+oneshot = env_flag("ONESHOT", False)
 raw_hosts = [
     host
     for key, value in os.environ.items()
@@ -25,17 +39,7 @@ raw_hosts = [
     for host in value.split()
 ]
 
-
-def env_flag(key, default=False) -> bool:
-    raw = os.getenv(key)
-    return default if not raw else raw.lower() in {"true", "1", "yes", "on"}
-
-
 logger.info(f"Allowing connection to {raw_hosts}")
-enable_ipv4 = env_flag("ENABLE_IPV4", True)
-enable_ipv6 = env_flag("ENABLE_IPV6", False)
-oneshot = env_flag("ONESHOT", False)
-
 
 # Respect the runtime-provided dns resolver configuration.
 resolver = Resolver()
@@ -62,11 +66,17 @@ for ip in sorted(set(filter(is_address, words))):
         ["nft", "add", "element", "inet", "gateway", dns_set, "{", ip, "}"],
         check=True,
     )
-
+# Allow static IPs
+for ip in sorted(allowed_ipv4 | allowed_ipv6):
+    nft_set = "allowed6" if ":" in ip else "allowed4"
+    subprocess.run(
+        ["nft", "add", "element", "inet", "gateway", nft_set, "{", ip, "}"],
+        check=True,
+    )
 while True:
     failed = 0
-    ipv4 = set(allowed_ipv4)
-    ipv6 = set(allowed_ipv6)
+    resolved = set()
+    # Resolve domains
     for host in allowed_hosts:
         try:
             answer4 = resolver.resolve(host, "A") if enable_ipv4 else []
@@ -75,31 +85,20 @@ while True:
             logger.warning(f"Could not resolve {host}: {e}")
             failed += 1
             continue
-        for ip in answer4:
-            ipv4.add(str(ip))
-        for ip in answer6:
-            ipv6.add(str(ip))
-    subprocess.run(
-        ["nft", "flush", "set", "inet", "gateway", "allowed4"],
-        check=True,
-    )
-
-    for ip in sorted(ipv4):
-        subprocess.run(
-            ["nft", "add", "element", "inet", "gateway", "allowed4", "{", ip, "}"],
-            check=True,
+        resolved.update(str(ip) for ip in [*answer4, *answer6])
+    # Allow resolved domain IPs for IP_TTL
+    script = ""
+    for ip in sorted(resolved - allowed_ipv4 - allowed_ipv6):
+        nft_set = "allowed6" if ":" in ip else "allowed4"
+        # Re-adding an element doesn't reset its timeout before kernel 6.12
+        # change to just add when we drop support for debian 12 and ubuntu 24.04 hosts
+        script += (
+            f"add element inet gateway {nft_set} {{ {ip} }}\n"
+            f"delete element inet gateway {nft_set} {{ {ip} }}\n"
+            f"add element inet gateway {nft_set} {{ {ip} timeout {IP_TTL}s }}\n"
         )
-
-    subprocess.run(
-        ["nft", "flush", "set", "inet", "gateway", "allowed6"],
-        check=True,
-    )
-
-    for ip in sorted(ipv6):
-        subprocess.run(
-            ["nft", "add", "element", "inet", "gateway", "allowed6", "{", ip, "}"],
-            check=True,
-        )
+    if script:
+        subprocess.run(["nft", "-f", "-"], input=script, text=True, check=True)
     if oneshot:
         raise SystemExit(0)
     delay = REFRESH_INTERVAL
