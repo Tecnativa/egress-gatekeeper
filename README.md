@@ -72,12 +72,14 @@ cap_add:
 | `REFRESH_INTERVAL`   | `60`         | Seconds between allowlist DNS refreshes.                       |
 | `FAILURE_INTERVAL`   | `5`          | Seconds before retrying when all lookups fail.                 |
 | `RETRY_INTERVAL_ANY` | `15`         | Seconds before retrying when only some lookups fail.           |
+| `IP_TTL`             | `900`        | Seconds a resolved IP stays allowed unless seen again.         |
 | `ENABLE_IPV4`        | `1`          | Resolve and allow A records.                                   |
 | `ENABLE_IPV6`        | `0`          | Also resolve and allow AAAA records.                           |
 | `ONESHOT`            | `0`          | Sync the allowlist once and exit (for debugging).              |
 | `LOG_LEVEL`          | `INFO`       | Log level for `sync-allowlist.py`.                             |
 
-`FAILURE_INTERVAL` and `RETRY_INTERVAL_ANY` are capped at `REFRESH_INTERVAL`.
+`FAILURE_INTERVAL` and `RETRY_INTERVAL_ANY` are capped at `REFRESH_INTERVAL`, and
+`IP_TTL` is raised to at least `REFRESH_INTERVAL`.
 
 ## Recommended Compose layout
 
@@ -133,8 +135,10 @@ concerns**.
 ## Notes
 
 - Wildcard domains are not supported; every hostname in `ALLOWED_HOSTS` is resolved
-  individually. On each refresh cycle the sets are flushed and re-populated from fresh
-  DNS answers.
+  individually. On each refresh cycle every resolved IP gets its timeout reset to
+  `IP_TTL`, so IPs that stop showing up in DNS answers expire on their own, and
+  temporary DNS failures don't revoke access right away. IPs listed directly in
+  `ALLOWED_HOSTS` never expire.
 - Because filtering happens per-IP, hosts behind CDNs with frequently rotating addresses
   are handled by the periodic refresh, but there is an inherent race between the IP a
   client resolves and the IPs currently in the set.

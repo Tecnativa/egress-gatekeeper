@@ -29,6 +29,7 @@ ENV PATH="/opt/venv/bin:$PATH" \
     REFRESH_INTERVAL="60" \
     FAILURE_INTERVAL="5" \
     RETRY_INTERVAL_ANY="15" \
+    IP_TTL="900" \
     ENABLE_IPV4="1" \
     ENABLE_IPV6="0" \
     ONESHOT="0" \
