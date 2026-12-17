@@ -14,10 +14,23 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(message)s",
 )
 
+
+def env_flag(key: str, default: bool = False) -> bool:
+    raw = os.getenv(key, "").strip().lower()
+    return default if not raw else raw in {"true", "1", "yes", "on", "enabled"}
+
+
+def env_int(key: str, default: int = 0) -> int:
+    return int(os.getenv(key) or default)
+
+
 logger = logging.getLogger("gateway")
-REFRESH_INTERVAL = int(os.getenv("REFRESH_INTERVAL", "60"))
-FAILURE_INTERVAL = min(REFRESH_INTERVAL, int(os.getenv("FAILURE_INTERVAL", "5")))
-RETRY_INTERVAL = min(REFRESH_INTERVAL, int(os.getenv("RETRY_INTERVAL_ANY", "15")))
+REFRESH_INTERVAL = env_int("REFRESH_INTERVAL", 60)
+FAILURE_INTERVAL = min(REFRESH_INTERVAL, env_int("FAILURE_INTERVAL", 5))
+RETRY_INTERVAL = min(REFRESH_INTERVAL, env_int("RETRY_INTERVAL_ANY", 15))
+enable_ipv4 = env_flag("ENABLE_IPV4", True)
+enable_ipv6 = env_flag("ENABLE_IPV6", False)
+oneshot = env_flag("ONESHOT", False)
 raw_hosts = [
     host
     for key, value in os.environ.items()
@@ -25,17 +38,7 @@ raw_hosts = [
     for host in value.split()
 ]
 
-
-def env_flag(key, default=False) -> bool:
-    raw = os.getenv(key)
-    return default if not raw else raw.lower() in {"true", "1", "yes", "on"}
-
-
 logger.info(f"Allowing connection to {raw_hosts}")
-enable_ipv4 = env_flag("ENABLE_IPV4", True)
-enable_ipv6 = env_flag("ENABLE_IPV6", False)
-oneshot = env_flag("ONESHOT", False)
-
 
 # Respect the runtime-provided dns resolver configuration.
 resolver = Resolver()
